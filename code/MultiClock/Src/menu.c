@@ -15,6 +15,12 @@ static void screenMenu(event_t ev);
 
 static screen_t currentScreen;
 static uint8_t  selection = 0;
+static uint32_t count = 0;
+static uint8_t setHour;
+static uint8_t setMin;
+static uint8_t setSec;
+static uint8_t setFirst = 0;
+
 
 static const char *menuNames[]   = { "Clock", "Alarm", "Pomodoro" };
 static const char *screenNames[] = { "MENU", "CLOCK", "ALARM", "POMODORO"};
@@ -55,18 +61,78 @@ static void clockMenu(event_t ev){
 	case EV_CCW: selection = (selection + 2) % 3;
 	break;
 	case EV_CLICK: currentScreen = selection;
-					if(currentScreen == 2){ // if we click back it goes to menu
-						currentScreen = SCR_MENU;
-					}
-					else if(currentScreen == 0){
+			if(currentScreen == 2){ // if we click back it goes to menu
+					currentScreen = SCR_MENU;
+			}
+			else if(currentScreen == 0){
 						currentScreen = SCR_DISPLAY_CLOCK;
-					}
-				   selection = 0;
+			}
+			else{
+				currentScreen =	SCR_SET_CLOCK;
+			}
+				     selection = 0;
 	break;
 	default: return;
 	}
 	printScreen();
 }
+
+//----------------- Clock -------------------//
+static void printSetClock(){
+	printNumber(setHour);
+	sendUartChar(':');
+	printNumber(setMin);
+	sendUartChar(':');
+	printNumber(setSec);
+	sendUartChar('\r');
+    sendUartChar('\n'); // newline for readability
+}
+
+static void setClock(event_t ev){
+
+	switch(ev){
+		case EV_CW:
+			if(setFirst == 0){
+				setHour = (setHour + 1) % 24;
+			}
+			else if(setFirst == 1){
+				setMin = (setMin + 1) % 59;
+			}
+			else{
+				setSec = (setSec + 1) % 59;
+			}
+			printSetClock();
+		break;
+
+		case EV_CCW:
+			if(setFirst == 0){
+			setHour = (setHour + 23) % 24;
+			}
+			else if(setFirst == 1){
+				setMin = (setMin + 58) % 59;
+			}
+			else{
+				setSec = (setSec + 58) % 59;
+			}
+			printSetClock();
+		break;
+
+		case EV_CLICK:
+			setFirst ++;
+			if(setFirst > 2){
+				setFirst = 0;
+				i2cWrite(0x00, decToBcd(setSec));   // seconds
+				i2cWrite(0x01, decToBcd(setMin));   // minutes
+				i2cWrite(0x02, decToBcd(setHour));  // hours
+				currentScreen =  SCR_DISPLAY_CLOCK;
+				printScreen();
+			}
+		break;
+	}
+
+}
+
+
 static void screenDisplayClock(event_t ev){
 	switch(ev){
 	case EV_NONE: printTime();
@@ -77,6 +143,51 @@ static void screenDisplayClock(event_t ev){
 
 	}
 }
+// ----------------- end -------------- //
+
+//--------------- Pomodora timer ---------------//
+static void printTimer(uint32_t count){
+	uint32_t Hour;
+	uint32_t Min;
+	uint32_t Sec;
+	Hour = count / 3600;
+	Min = (count % 3600)/60;
+	Sec = (count % 60);
+	printNumber(Hour);
+	sendUartChar(':');
+	printNumber(Min);
+	sendUartChar(':');
+	printNumber(Sec);
+	sendUartChar('\r');
+    sendUartChar('\n'); // newline for readability
+}
+static void pSetTimer(event_t ev){
+
+
+	switch(ev){
+	case EV_CW:
+	    if(count + 60 <= 356400) count += 60;
+	    printTimer(count);
+	    break;
+	case EV_CCW:
+	    if(count >= 60) count -= 60;
+	    else count = 0;
+	    printTimer(count);
+	    break;
+
+	case EV_CLICK:
+		break;
+	}
+}
+
+static void pCountDown(){
+	while(count > 0){
+		count--;
+		printTimer(count);
+		delay(1000);
+	}
+}
+
 
 static void screenStub(event_t ev)
 {
@@ -94,6 +205,8 @@ void menuUpdate(event_t ev)
     case SCR_MENU: screenMenu(ev); break;
     case SCR_CLOCK: clockMenu(ev); break;
     case SCR_DISPLAY_CLOCK: screenDisplayClock(ev); break;
+    case SCR_SET_CLOCK: setClock(ev); break;
+    case SCR_POMODORO: pSetTimer(ev); break;
     default:       screenStub(ev); break;
     }
 }

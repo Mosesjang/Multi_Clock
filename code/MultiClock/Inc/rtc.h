@@ -10,9 +10,10 @@
 
 void rtcInit();
 void i2cScan();
-int i2cWrite();
+int i2cWrite(uint8_t timAddress, uint8_t setTime);
 int i2cRead();
 int bcdToDec(uint8_t bcd);
+uint8_t decToBcd(uint8_t n);
 void printTime();
 
 

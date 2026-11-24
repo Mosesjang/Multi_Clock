@@ -39,7 +39,7 @@ void EXTI15_10_IRQHandler(void){
 	if(EXTI_PR & (0x3 << 10)){
 	    dirDetect();
 	}
-	else if(EXTI_PR & (0x1 << 12)){
+	if(EXTI_PR & (0x1 << 12)){
 		butttonDetect();
 	}
 

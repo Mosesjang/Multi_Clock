@@ -55,7 +55,7 @@ void rtcInit(){
     I2C1_CR1 |= (1 << 0);
 }
 
-int i2cWrite(uint8_t timAddress){
+int i2cWrite(uint8_t timAddress, uint8_t setTime){
     I2C1_CR1 |= (1 << 8);              // START
     while(!(I2S1 & (1 << 0)));         // wait SB
 
@@ -68,7 +68,7 @@ int i2cWrite(uint8_t timAddress){
     I2C_DR = timAddress;                 // register: seconds
     while(!(I2S1 & (1 << 7)));          // wait TXE
 
-    I2C_DR = 0x00;                      // data: 1 seconds
+    I2C_DR = setTime;                      // data: 1 seconds
     while(!(I2S1 & (1 << 7)));          // wait TXE
 
     I2C1_CR1 |= (1 << 9);               // STOP
@@ -109,6 +109,10 @@ int bcdToDec(uint8_t bcd){
 	uint8_t tens = bcd >> 4;
 	uint8_t ones = bcd & 0x0F;
 	return  (tens * 10) + ones;
+}
+
+uint8_t decToBcd(uint8_t n){
+	return ((n / 10) << 4) | (n % 10);
 }
 
 void printTime(){
