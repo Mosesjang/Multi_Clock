@@ -42,13 +42,6 @@ while(1){
 
 	menuUpdate(getEvent());
 
-	static uint32_t last = 0;            // the time I last printed, remembered between loops
-
-	if(msTicks - last >= 1000){          // has 1000 ms passed since the last print?
-	    last += 1000;                    // move the marker forward by one second
-	    uartPuts("tick\r\n");            // print
-	}
-
 
 
 //     screen /dev/tty.usbmodem* 9600

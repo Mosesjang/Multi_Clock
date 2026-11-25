@@ -9,6 +9,7 @@
 #include "uart.h"
 #include "delay.h"
 #include "rtc.h"
+#include "systick.h"
 
 static void printScreen(void);
 static void screenMenu(event_t ev);
@@ -20,12 +21,14 @@ static uint8_t setHour;
 static uint8_t setMin;
 static uint8_t setSec;
 static uint8_t setFirst = 0;
+static uint32_t last = 0;
 
 
 static const char *menuNames[]   = { "Clock", "Alarm", "Pomodoro" };
 static const char *screenNames[] = { "MENU", "CLOCK", "ALARM", "POMODORO"};
 static const char *clockMenuNames[] = {"Display clock", "Set clock", "Back"};
 //static const char *clockScreenNames[] = { "TIME", "SET", "BACK"};
+static pState_t pState = P_SET;
 
 
 static void printScreen(void){
@@ -161,22 +164,40 @@ static void printTimer(uint32_t count){
 	sendUartChar('\r');
     sendUartChar('\n'); // newline for readability
 }
-static void pSetTimer(event_t ev){
+static void pomodoroHandle(event_t ev){
+	switch(pState){
+	case P_SET:
 
+		if(ev == EV_CW && count + 60 <= 356400){
+			count += 60;
+			printTimer(count);
+		}
+		else if(ev == EV_CCW && count >= 60){
+			count -= 60;
+			printTimer(count);
+		}
+		else if(ev == EV_CLICK && count > 0){
+			pState = P_RUN;
+			last = msTicks;
+			printTimer(count);
+		}
 
-	switch(ev){
-	case EV_CW:
-	    if(count + 60 <= 356400) count += 60;
-	    printTimer(count);
-	    break;
-	case EV_CCW:
-	    if(count >= 60) count -= 60;
-	    else count = 0;
-	    printTimer(count);
-	    break;
-
-	case EV_CLICK:
 		break;
+
+
+	case P_RUN:
+		if(msTicks - last >= 1000){         // CHANGE 2: the "last = msTicks" line is gone from here
+			last += 1000;
+			count--;
+			printTimer(count);
+			if(count == 0) pState = P_DONE; // zero check inside the tick
+		}
+		break;
+
+	case P_DONE:                            // CHANGE 3: now INSIDE the switch
+		uartPuts("Done\r\n");               // CHANGE 4: right function
+		break;
+
 	}
 }
 
@@ -206,7 +227,7 @@ void menuUpdate(event_t ev)
     case SCR_CLOCK: clockMenu(ev); break;
     case SCR_DISPLAY_CLOCK: screenDisplayClock(ev); break;
     case SCR_SET_CLOCK: setClock(ev); break;
-    case SCR_POMODORO: pSetTimer(ev); break;
+    case SCR_POMODORO: pomodoroHandle(ev); break;
     default:       screenStub(ev); break;
     }
 }
