@@ -41,6 +41,7 @@ void EXTI15_10_IRQHandler(void){
 	}
 	if(EXTI_PR & (0x1 << 12)){
 		butttonDetect();
+		delay(200);
 	}
 
 	EXTI_PR = (0x7 << 10);

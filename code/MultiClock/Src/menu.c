@@ -5,6 +5,7 @@
  *      Author: j
  */
 #include <stdint.h>
+#include <string.h>
 #include "menu.h"
 #include "uart.h"
 #include "delay.h"
@@ -13,15 +14,24 @@
 
 static void printScreen(void);
 static void screenMenu(event_t ev);
+static void startRun(void);
+void alarmEnter(void);
 
 static screen_t currentScreen;
 static uint8_t  selection = 0;
-static uint32_t count = 0;
+
+
 static uint8_t setHour;
 static uint8_t setMin;
 static uint8_t setSec;
 static uint8_t setFirst = 0;
+
 static uint32_t last = 0;
+static uint8_t firstPrint = 0;
+static uint32_t count = 0;
+
+static 	uint8_t tempHour = 0;
+static  uint8_t tempMin = 0;
 
 
 static const char *menuNames[]   = { "Clock", "Alarm", "Pomodoro" };
@@ -51,6 +61,7 @@ static void screenMenu(event_t ev){
 				break;
 				case EV_CLICK: currentScreen = (screen_t)(SCR_CLOCK + selection);
 							   selection = 0;
+							   alarmEnter();
 				break;
 				default: return;
 	}
@@ -165,9 +176,14 @@ static void printTimer(uint32_t count){
     sendUartChar('\n'); // newline for readability
 }
 static void pomodoroHandle(event_t ev){
+
+	if(firstPrint < 1){
+		printTimer(count);
+		firstPrint ++;
+	}
+
 	switch(pState){
 	case P_SET:
-
 		if(ev == EV_CW && count + 60 <= 356400){
 			count += 60;
 			printTimer(count);
@@ -177,8 +193,7 @@ static void pomodoroHandle(event_t ev){
 			printTimer(count);
 		}
 		else if(ev == EV_CLICK && count > 0){
-			pState = P_RUN;
-			last = msTicks;
+			startRun();
 			printTimer(count);
 		}
 
@@ -186,28 +201,155 @@ static void pomodoroHandle(event_t ev){
 
 
 	case P_RUN:
-		if(msTicks - last >= 1000){         // CHANGE 2: the "last = msTicks" line is gone from here
+		if(ev == EV_CLICK && count > 0){
+				pState = P_PAUSED;
+				printTimer(count);
+		}
+		else if(msTicks - last >= 1000){
 			last += 1000;
 			count--;
 			printTimer(count);
-			if(count == 0) pState = P_DONE; // zero check inside the tick
 		}
-		break;
 
-	case P_DONE:                            // CHANGE 3: now INSIDE the switch
-		uartPuts("Done\r\n");               // CHANGE 4: right function
-		break;
+		if(count == 0){ pState = P_DONE;
+		}
+	break;
+
+	case P_PAUSED:
+		if(ev == EV_CW || ev == EV_CCW){
+			currentScreen = SCR_MENU;
+			count = 0;
+			pState = P_SET;
+			firstPrint = 0;
+		}
+		else if(ev == EV_CLICK){
+			startRun();
+		}
+	break;
+
+	case P_DONE:
+		uartPuts("Done\r\n");
+		if(ev == EV_CLICK){
+			currentScreen = SCR_MENU;
+			pState = P_SET;
+			firstPrint = 0;
+		}
+	break;
 
 	}
 }
 
-static void pCountDown(){
-	while(count > 0){
-		count--;
-		printTimer(count);
-		delay(1000);
+static void startRun(void){
+	pState = P_RUN;
+	last = msTicks;
+}
+
+//------------------ pomodora end ------------------//
+
+
+//-----------------Alarm Start---------------------//
+
+#define MAX_ALARM 8
+uint8_t alarmCount = 1;
+static aState_t aState = SCR_DISPLAY_ALARMS;
+
+typedef struct {
+
+	uint8_t hour;
+	uint8_t min;
+	uint16_t timerSetMin;
+	uint8_t enable;
+
+}Alarm;
+
+Alarm habit[MAX_ALARM];
+
+static void printAlarm(){
+	if(selection < alarmCount){
+		uartPuts("Habit ");
+		printNumber(selection + 1);
+		uartPuts("\r\n");
+	}
+	else{
+		uartPuts("+");
+		uartPuts("\r\n");
+	}
+
+}
+
+static void setAlarm(){
+	printNumber(tempHour);
+	uartPuts(":");
+	printNumber(tempMin);
+	uartPuts("\r\n");
+}
+
+static void alarmHandle(event_t ev){
+
+	switch(aState){
+	case SCR_DISPLAY_ALARMS:
+		if(ev == EV_CW && selection < alarmCount){
+			selection++;
+			printAlarm();
+		}
+		else if(ev == EV_CCW && selection > 0){
+			selection--;
+			printAlarm();
+		}
+		else if(ev == EV_CLICK && selection == alarmCount && alarmCount < MAX_ALARM){
+			alarmCount++;
+			printAlarm();
+		}
+		else if(ev == EV_CLICK && selection < alarmCount){
+			aState = ALARM_SET_TIME;
+			habit[alarmCount].hour = 0;
+			habit[alarmCount].min = 0;
+			habit[alarmCount].timerSetMin = 0;
+			habit[alarmCount].enable = 0;
+
+			firstPrint = 0;
+		}
+	break;
+	case ALARM_SET_TIME:
+
+		if(ev == EV_CW && firstPrint == 0){
+			tempHour = (tempHour + 1) % 25;
+			setAlarm();
+		}
+		else if(ev == EV_CCW && firstPrint == 0){
+			tempHour = (tempHour + 24) % 25;
+			setAlarm();
+		}
+		else if(ev == EV_CW && firstPrint == 1){
+			tempMin = (tempMin + 1) % 61;
+			setAlarm();
+		}
+		else if(ev == EV_CCW && firstPrint == 1){
+			tempMin = (tempMin + 59) % 61;
+			setAlarm();
+		}
+		if(ev == EV_CLICK){
+			firstPrint++;
+			if(firstPrint >= 2){
+				habit[alarmCount].hour = tempHour;
+				habit[alarmCount].min = tempMin;
+				aState = SET_COUNTDOWN_TIMER;
+			}
+		}
+	break;
+	case SET_COUNTDOWN_TIMER:
+
+	break;
+
+
 	}
 }
+
+void alarmEnter(void){
+	selection = 0;
+	printAlarm();
+}
+
 
 
 static void screenStub(event_t ev)
@@ -228,6 +370,7 @@ void menuUpdate(event_t ev)
     case SCR_DISPLAY_CLOCK: screenDisplayClock(ev); break;
     case SCR_SET_CLOCK: setClock(ev); break;
     case SCR_POMODORO: pomodoroHandle(ev); break;
+    case SCR_ALARM: alarmHandle(ev); break;
     default:       screenStub(ev); break;
     }
 }
