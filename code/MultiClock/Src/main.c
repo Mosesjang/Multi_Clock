@@ -45,7 +45,7 @@ i2cScan();
 
 while(1){
 
-//	menuUpdate(getEvent());
+	menuUpdate(getEvent());
 
 
 
