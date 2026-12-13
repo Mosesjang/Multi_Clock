@@ -333,6 +333,10 @@ static void alarmHandle(event_t ev){
 			if(firstPrint >= 2){
 				habit[alarmCount].hour = tempHour;
 				habit[alarmCount].min = tempMin;
+				tempHour = 0;
+				tempMin = 0;
+				uartPuts("Timer: ");
+				uartPuts("\r\n");
 				aState = SET_COUNTDOWN_TIMER;
 			}
 		}

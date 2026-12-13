@@ -24,6 +24,7 @@
 #define I2C1_CCR      (*(volatile uint32_t*)0x4000541C)
 #define I2C_TRISE     (*(volatile uint32_t*)0x40005420)
 
+
 void rtcInit(){
     // 1. Clocks
     RCC_AHB1 |= (1 << 1);    // GPIOB clock
@@ -105,6 +106,49 @@ int i2cRead(uint8_t timAddress){
     return seconds;
 }
 
+static uint8_t probe(uint8_t addr){
+    uint8_t found = 0;
+
+    I2C1_CR1 |= (1 << 8);                       // START
+    while(!(I2S1 & (1 << 0)));                  // wait SB
+
+    I2C_DR = (addr << 1) | 0;                   // address + write
+    while(!(I2S1 & ((1 << 1) | (1 << 10))));    // wait for ADDR (ACK) or AF (NACK)
+
+    if(I2S1 & (1 << 1)){                        // ADDR set: someone answered
+        found = 1;
+        volatile uint32_t temp = I2S1;          // clear ADDR: read SR1, then SR2
+        temp = I2S2;
+        (void)temp;
+    }
+    else{                                       // AF set: nobody there
+        I2S1 &= ~(1 << 10);                     // clear AF
+    }
+
+    I2C1_CR1 |= (1 << 9);                       // STOP
+    while(I2S2 & (1 << 1));                     // wait until the bus is free (BUSY = 0)
+
+    return found;
+}
+
+static void printHex(uint8_t v){
+    const char hex[] = "0123456789ABCDEF";
+    sendUartChar(hex[v >> 4]);
+    sendUartChar(hex[v & 0x0F]);
+}
+
+void i2cScan(void){
+    uartPuts("Scanning...\r\n");
+    for(uint8_t addr = 0x08; addr <= 0x77; addr++){
+        if(probe(addr)){
+            uartPuts("Found 0x");
+            printHex(addr);
+            uartPuts("\r\n");
+        }
+    }
+    uartPuts("Done\r\n");
+}
+
 int bcdToDec(uint8_t bcd){
 	uint8_t tens = bcd >> 4;
 	uint8_t ones = bcd & 0x0F;
@@ -113,6 +157,62 @@ int bcdToDec(uint8_t bcd){
 
 uint8_t decToBcd(uint8_t n){
 	return ((n / 10) << 4) | (n % 10);
+}
+
+#define EEPROM_ADDR 0x57
+
+void eepromWriteByte(uint16_t memAddr, uint8_t data){
+    I2C1_CR1 |= (1 << 8);                        // START
+    while(!(I2S1 & (1 << 0)));                   // wait SB
+
+    I2C_DR = (EEPROM_ADDR << 1) | 0;             // device address + write
+    while(!(I2S1 & (1 << 1)));                   // wait ADDR
+    volatile uint32_t temp = I2S1;               // clear ADDR
+    temp = I2S2;
+
+    I2C_DR = (memAddr >> 8) & 0xFF;              // memory address, high byte
+    while(!(I2S1 & (1 << 7)));                   // wait TXE
+
+    I2C_DR = memAddr & 0xFF;                     // memory address, low byte
+    while(!(I2S1 & (1 << 7)));
+
+    I2C_DR = data;                               // the data
+    while(!(I2S1 & (1 << 7)));
+
+    while(!(I2S1 & (1 << 2)));                   // wait BTF: last byte fully sent
+    I2C1_CR1 |= (1 << 9);                        // STOP
+
+    while(!probe(EEPROM_ADDR));                  // wait until the chip finishes its write
+}
+
+uint8_t eepromReadByte(uint16_t memAddr){
+    I2C1_CR1 |= (1 << 8);                        // START
+    while(!(I2S1 & (1 << 0)));
+
+    I2C_DR = (EEPROM_ADDR << 1) | 0;             // device + write (to set the address)
+    while(!(I2S1 & (1 << 1)));
+    volatile uint32_t temp = I2S1;
+    temp = I2S2;
+
+    I2C_DR = (memAddr >> 8) & 0xFF;              // memory address, high
+    while(!(I2S1 & (1 << 7)));
+    I2C_DR = memAddr & 0xFF;                     // memory address, low
+    while(!(I2S1 & (1 << 7)));
+    while(!(I2S1 & (1 << 2)));                   // BTF
+
+    I2C1_CR1 |= (1 << 8);                        // repeated START
+    while(!(I2S1 & (1 << 0)));
+
+    I2C_DR = (EEPROM_ADDR << 1) | 1;             // device + read
+    while(!(I2S1 & (1 << 1)));
+
+    I2C1_CR1 &= ~(1 << 10);                      // NACK, because it's a single byte
+    temp = I2S1;                                 // clear ADDR
+    temp = I2S2;
+
+    I2C1_CR1 |= (1 << 9);                        // STOP
+    while(!(I2S1 & (1 << 6)));                   // wait RXNE
+    return I2C_DR;
 }
 
 void printTime(){

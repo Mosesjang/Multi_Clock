@@ -23,14 +23,19 @@ int main(void){
 
 timInit();
 rtcInit();
+//eepromWriteByte(0x0000, 0x42);
+
 //i2cWrite(0x02);
 //i2cWrite(0x01);
 //i2cWrite(0x00);
 usartInit();
+printNumber(eepromReadByte(0x0000));
 rotatryInit();
 interruptInit();
 menuInit();
 sysTickInit();
+
+i2cScan();
 
 //spiInit();
 //displayInit();
@@ -40,7 +45,8 @@ sysTickInit();
 
 while(1){
 
-	menuUpdate(getEvent());
+//	menuUpdate(getEvent());
+
 
 
 
